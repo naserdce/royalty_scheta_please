@@ -549,7 +549,7 @@ const titleOf = col => (state.titles[col.key] || '').trim() || col.title;
 const baseLines = c => state.cols.filter(col => (col.core || $('#extras').checked) && c.amounts[col.key] > 0)
   .map(col => ({ key: col.key, title: titleOf(col), amount: c.amounts[col.key] }));
 const customLines = c => (c.custom || []).filter(l => l.title.trim() && l.amount !== 0)
-  .map(l => ({ key: 'custom', title: l.title.trim(), amount: l.amount }));
+  .map(l => ({ key: 'custom', title: l.title.trim(), amount: l.deduction ? -Math.abs(l.amount) : l.amount }));
 const activeLines = c => baseLines(c).concat(customLines(c));
 const linesSum = c => round2(c.royalty + activeLines(c).reduce((s, l) => s + l.amount, 0));
 function issues(c){
@@ -636,10 +636,10 @@ function render(){
           f('tt-' + i, 'Сумма платежа', fmt(c.total), 'data-tt="' + i + '"') + '</div>' +
           '<div class="custom"><span class="small muted">Дополнительные строки встают в счёт после остальных, по порядку.</span>' +
           (c.custom || []).map((l, k) => '<div class="cu">' +
-            '<div class="field"><label for="cut-' + i + '-' + k + '">Строка ' + (k + 1) + ': название</label><input type="text" id="cut-' + i + '-' + k + '" data-cut="' + i + '" data-k="' + k + '" value="' + esc(l.title) + '" placeholder="Например, Пени"></div>' +
-            '<div class="field"><label for="cua-' + i + '-' + k + '">Сумма</label><input type="text" inputmode="decimal" id="cua-' + i + '-' + k + '" data-cua="' + i + '" data-k="' + k + '" value="' + (l.amount ? esc(fmt(l.amount)) : '') + '" placeholder="0,00"></div>' +
+            '<div class="field"><label for="cut-' + i + '-' + k + '">' + (l.deduction ? 'Вычет ' : 'Строка ') + (k + 1) + ': название</label><input type="text" id="cut-' + i + '-' + k + '" data-cut="' + i + '" data-k="' + k + '" value="' + esc(l.title) + '" placeholder="Например, Пени"></div>' +
+            '<div class="field"><label for="cua-' + i + '-' + k + '">' + (l.deduction ? 'Сумма вычета (без минуса)' : 'Сумма') + '</label><input type="text" inputmode="decimal" id="cua-' + i + '-' + k + '" data-cua="' + i + '" data-k="' + k + '" value="' + (l.amount ? esc(fmt(l.amount)) : '') + '" placeholder="0,00"></div>' +
             '<button data-cudel="' + i + '" data-k="' + k + '" aria-label="Удалить строку ' + (k + 1) + '">✕</button></div>').join('') +
-          '<div><button data-cuadd="' + i + '">+ Добавить строку</button></div></div>' +
+          '<div class="actions"><button data-cuadd="' + i + '">+ Добавить строку</button><button data-dedadd="' + i + '">+ Добавить вычет</button></div></div>' +
           '<div class="actions"><button data-eq="' + i + '">Итог = сумма строк (' + fmt(linesSum(c)) + ')</button>' +
           '<button data-one="' + i + '"' + (state.tpl && !blocked ? '' : ' disabled') + '>Скачать этот счёт</button></div></div>';
       }
@@ -762,10 +762,11 @@ $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-f
 $('#list').addEventListener('click', async e => {
   const d = e.target.dataset;
   if (d.open != null){ const i = +d.open; state.open.has(i) ? state.open.delete(i) : state.open.add(i); render(); }
-  else if (d.cuadd != null){
-    const i = +d.cuadd, c = state.cities[i]; (c.custom = c.custom || []).push({ title:'', amount:0 });
+  else if (d.cuadd != null || d.dedadd != null){
+    const deduction = d.dedadd != null;
+    const i = +(deduction ? d.dedadd : d.cuadd), c = state.cities[i]; (c.custom = c.custom || []).push({ title:deduction ? 'Вычет' : '', amount:0, deduction });
     $('#result').hidden = true; render();
-    const el = $('#cut-' + i + '-' + (c.custom.length - 1)); if (el) el.focus();
+    const el = $( (deduction ? '#cua-' : '#cut-') + i + '-' + (c.custom.length - 1)); if (el) el.focus();
   }
   else if (d.cudel != null){ state.cities[+d.cudel].custom.splice(+d.k, 1); $('#result').hidden = true; render(); }
   else if (d.eq != null){ const c = state.cities[+d.eq]; c.total = linesSum(c); $('#result').hidden = true; render(); }
@@ -783,7 +784,7 @@ $('#list').addEventListener('change', e => {
   else if (d.ln != null){ c = state.cities[+d.ln]; c.amounts[d.key] = round2(parseNum(v)); }
   else if (d.tt != null){ c = state.cities[+d.tt]; c.total = round2(parseNum(v)); }
   else if (d.cut != null){ c = state.cities[+d.cut]; c.custom[+d.k].title = v; }
-  else if (d.cua != null){ c = state.cities[+d.cua]; c.custom[+d.k].amount = round2(parseNum(v)); }
+  else if (d.cua != null){ c = state.cities[+d.cua]; const l = c.custom[+d.k]; l.amount = round2(l.deduction ? Math.abs(parseNum(v)) : parseNum(v)); }
   else return;
   $('#result').hidden = true; render();
 });
